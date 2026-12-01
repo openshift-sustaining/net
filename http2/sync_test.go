@@ -15,6 +15,19 @@ import (
 	"time"
 )
 
+// synctestTest runs f as a test.
+//
+// On this base line the synthetic-clock machinery is created per-tester
+// (see newTestTransport / newTestClientConn, which call newSynctest), so
+// this helper simply runs the test body. Upstream's testing/synctest-based
+// variant is not available for this Go version. This helper is required to
+// compile tests that were backported using the synctestTest(t, testFn)
+// convention.
+func synctestTest(t *testing.T, f func(t *testing.T)) {
+	t.Helper()
+	f(t)
+}
+
 // A synctestGroup synchronizes between a set of cooperating goroutines.
 type synctestGroup struct {
 	mu     sync.Mutex

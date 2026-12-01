@@ -5816,7 +5816,7 @@ func TestTransportTLSNextProtoConnImmediateFailureUnused(t *testing.T) {
 func TestTransportDoNotHangOnZeroMaxFrameSize(t *testing.T) {
 	synctestTest(t, testTransportDoNotHangOnZeroMaxFrameSize)
 }
-func testTransportDoNotHangOnZeroMaxFrameSize(t testing.TB) {
+func testTransportDoNotHangOnZeroMaxFrameSize(t *testing.T) {
 	tc := newTestClientConn(t)
 	tc.writeSettings(Setting{ID: SettingMaxFrameSize, Val: 0})
 	tc.wantFrameType(FrameSettings)
