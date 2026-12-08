@@ -2,8 +2,6 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.25 || goexperiment.synctest
-
 package http2
 
 import (
@@ -35,7 +33,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"golang.org/x/net/http2/hpack"
@@ -2641,7 +2638,6 @@ func testTransportReturnsUnusedFlowControl(t testing.TB, oneDataFrame bool) {
 		t.Fatalf("body read = %v, %v; want 1, nil", n, err)
 	}
 	res.Body.Close() // leaving 4999 bytes unread
-	synctest.Wait()
 
 	sentAdditionalData := false
 	tc.wantUnorderedFrames(
@@ -3201,7 +3197,6 @@ func testTransportPingWhenReadingMultiplePings(t testing.TB) {
 
 	// Cancel the request, Transport resets it and returns an error from body reads.
 	cancel()
-	synctest.Wait()
 
 	tc.wantFrameType(FrameRSTStream)
 	_, err := rt.readBody()
@@ -3630,7 +3625,6 @@ func testTransportRequestsStallAtServerLimit(t testing.TB, opt any) {
 	// Cancel the maxConcurrent'th request.
 	// The request should fail.
 	close(cancelClientRequest)
-	synctest.Wait()
 	if err := rts[maxConcurrent].err(); err == nil {
 		t.Fatalf("RoundTrip(%d) should have failed due to cancel, did not", maxConcurrent)
 	}
@@ -4021,7 +4015,6 @@ func testClientConnCloseAtHeaders(t testing.TB) {
 	tc.wantFrameType(FrameHeaders)
 
 	tc.cc.Close()
-	synctest.Wait()
 	if err := rt.err(); err != errClientConnForceClosed {
 		t.Fatalf("RoundTrip error = %v, want errClientConnForceClosed", err)
 	}
@@ -4048,7 +4041,6 @@ func testClientConnCloseAtBody(t testing.TB) {
 	})
 	tc.writeData(rt.streamID(), false, make([]byte, 64))
 	tc.cc.Close()
-	synctest.Wait()
 
 	if _, err := io.Copy(io.Discard, rt.response().Body); err == nil {
 		t.Error("expected a Copy error, got nil")
@@ -4067,7 +4059,6 @@ func testClientConnShutdown(t testing.TB) {
 	tc.wantFrameType(FrameHeaders)
 
 	go tc.cc.Shutdown(context.Background())
-	synctest.Wait()
 
 	tc.wantFrameType(FrameGoAway)
 	tc.wantIdle() // connection is not closed
@@ -4106,13 +4097,11 @@ func testClientConnShutdownCancel(t testing.TB) {
 	go func() {
 		shutdownErr = tc.cc.Shutdown(ctx)
 	}()
-	synctest.Wait()
 
 	tc.wantFrameType(FrameGoAway)
 	tc.wantIdle() // connection is not closed
 
 	cancel()
-	synctest.Wait()
 
 	if shutdownErr != context.Canceled {
 		t.Fatalf("ClientConn.Shutdown(ctx) did not return context.Canceled after cancelling context")
@@ -5060,7 +5049,6 @@ func testTransportTimeoutServerHangs(t testing.TB) {
 	}
 
 	cancel()
-	synctest.Wait()
 	if rt.err() != context.Canceled {
 		t.Fatalf("RoundTrip error: %v; want context.Canceled", rt.err())
 	}
@@ -5899,12 +5887,12 @@ func testTransportTLSNextProtoConnOK(t testing.TB) {
 	tt := newTestTransport(t, t2)
 
 	// Create a new, fake connection and pass it to the Transport via the TLSNextProto hook.
-	cli, _ := synctestNetPipe()
+	testGroup := newSynctest(time.Now())
+	cli, _ := synctestNetPipe(testGroup)
 	cliTLS := tls.Client(cli, tlsConfigInsecure)
 	go func() {
 		t1.TLSNextProto["h2"]("dummy.tld", cliTLS)
 	}()
-	synctest.Wait()
 	tc := tt.getConn()
 	tc.greet()
 
@@ -5943,12 +5931,12 @@ func testTransportTLSNextProtoConnImmediateFailureUsed(t testing.TB) {
 	tt := newTestTransport(t, t2)
 
 	// Create a new, fake connection and pass it to the Transport via the TLSNextProto hook.
-	cli, _ := synctestNetPipe()
+	testGroup := newSynctest(time.Now())
+	cli, _ := synctestNetPipe(testGroup)
 	cliTLS := tls.Client(cli, tlsConfigInsecure)
 	go func() {
 		t1.TLSNextProto["h2"]("dummy.tld", cliTLS)
 	}()
-	synctest.Wait()
 	tc := tt.getConn()
 
 	// The connection encounters an error before we send a request that uses it.
@@ -5985,17 +5973,16 @@ func testTransportTLSNextProtoConnIdleTimoutBeforeUse(t testing.TB) {
 	tt := newTestTransport(t, t2)
 
 	// Create a new, fake connection and pass it to the Transport via the TLSNextProto hook.
-	cli, _ := synctestNetPipe()
+	testGroup := newSynctest(time.Now())
+	cli, _ := synctestNetPipe(testGroup)
 	cliTLS := tls.Client(cli, tlsConfigInsecure)
 	go func() {
 		t1.TLSNextProto["h2"]("dummy.tld", cliTLS)
 	}()
-	synctest.Wait()
 	_ = tt.getConn()
 
 	// The connection encounters an error before we send a request that uses it.
 	time.Sleep(2 * time.Second)
-	synctest.Wait()
 
 	// Send a request on the Transport.
 	//
@@ -6018,12 +6005,12 @@ func testTransportTLSNextProtoConnImmediateFailureUnused(t testing.TB) {
 	tt := newTestTransport(t, t2)
 
 	// Create a new, fake connection and pass it to the Transport via the TLSNextProto hook.
-	cli, _ := synctestNetPipe()
+	testGroup := newSynctest(time.Now())
+	cli, _ := synctestNetPipe(testGroup)
 	cliTLS := tls.Client(cli, tlsConfigInsecure)
 	go func() {
 		t1.TLSNextProto["h2"]("dummy.tld", cliTLS)
 	}()
-	synctest.Wait()
 	tc := tt.getConn()
 
 	// The connection encounters an error before we send a request that uses it.

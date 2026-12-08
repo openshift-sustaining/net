@@ -2,8 +2,6 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build go1.25 || goexperiment.synctest
-
 package http2
 
 import (
@@ -29,7 +27,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"golang.org/x/net/http2/hpack"
@@ -177,7 +174,8 @@ func newServerTester(t testing.TB, handler http.HandlerFunc, opts ...interface{}
 	}
 	ConfigureServer(h1server, h2server)
 
-	cli, srv := synctestNetPipe()
+	testGroup := newSynctest(time.Now())
+	cli, srv := synctestNetPipe(testGroup)
 	cli.SetReadDeadline(time.Now())
 	cli.autoWait = true
 
@@ -221,7 +219,6 @@ func newServerTester(t testing.TB, handler http.HandlerFunc, opts ...interface{}
 		fr:  NewFramer(st.cc, st.cc),
 		dec: hpack.NewDecoder(initialHeaderTableSize, nil),
 	}
-	synctest.Wait()
 	return st
 }
 
@@ -379,13 +376,11 @@ func newServerTesterWithRealConn(t testing.TB, handler http.HandlerFunc, opts ..
 
 // sync waits for all goroutines to idle.
 func (st *serverTester) sync() {
-	synctest.Wait()
 }
 
 // advance advances synthetic time by a duration.
 func (st *serverTester) advance(d time.Duration) {
 	time.Sleep(d)
-	synctest.Wait()
 }
 
 func (st *serverTester) authority() string {
@@ -404,7 +399,6 @@ func (st *serverTester) addLogFilter(phrase string) {
 
 func (st *serverTester) nextHandlerCall() *serverHandlerCall {
 	st.t.Helper()
-	synctest.Wait()
 	st.callsMu.Lock()
 	defer st.callsMu.Unlock()
 	if len(st.calls) == 0 {
@@ -1286,7 +1280,6 @@ func testServer_MaxQueuedControlFrames(t testing.TB) {
 		pingData := [8]byte{1, 2, 3, 4, 5, 6, 7, 8}
 		st.fr.WritePing(false, pingData)
 	}
-	synctest.Wait()
 
 	// Unblock the server.
 	// It should have closed the connection after exceeding the control frame limit.
@@ -1538,7 +1531,6 @@ func testServer_RSTStream_Unblocks_Header_Write(t testing.TB) {
 		t.Fatal(err)
 	}
 	wroteRST <- true
-	synctest.Wait()
 	<-headerWritten
 	unblockHandler <- true
 }
@@ -2627,7 +2619,6 @@ func testServer_NoCrash_HandlerClose_Then_ClientClose(t testing.TB) {
 
 		// Now force the serve loop to end, via closing the connection.
 		st.cc.Close()
-		synctest.Wait()
 
 		panMu.Lock()
 		got := panicVal
@@ -3392,7 +3383,6 @@ func testServeConnNilOpts(t testing.TB) {
 		EndHeaders: true,
 	})
 
-	synctest.Wait()
 	if got, want := gotRequest, reqPath; got != want {
 		t.Errorf("got request: %q, want %q", got, want)
 	}
@@ -5211,7 +5201,6 @@ func testServerSettingNoRFC7540PrioritiesInvalid(t testing.TB) {
 
 	st.writePreface()
 	st.writeSettings(Setting{ID: SettingNoRFC7540Priorities, Val: 2})
-	synctest.Wait()
 	st.readFrame() // SETTINGS frame
 	st.readFrame() // WINDOW_UPDATE frame
 	st.wantGoAway(0, ErrCodeProtocol)
@@ -5262,7 +5251,6 @@ func testServerRFC7540PrioritySmallPayload(t testing.TB) {
 			EndHeaders:    true,
 			Priority:      PriorityParam{StreamDep: 0, Weight: uint8(weight)},
 		})
-		synctest.Wait()
 	}
 
 	// In the current implementation however, the response we get are
@@ -5327,7 +5315,6 @@ func testServerRFC9218PrioritySmallPayload(t testing.TB) {
 			EndStream:     true,
 			EndHeaders:    true,
 		})
-		synctest.Wait()
 	}
 
 	// In the current implementation however, the response we get are
@@ -5383,7 +5370,6 @@ func testServerRFC9218Priority(t testing.TB) {
 			EndHeaders:    true,
 		})
 	}
-	synctest.Wait()
 
 	// Keep track of the last frame seen for each stream, indicating that they
 	// are done being processed.
@@ -5438,7 +5424,6 @@ func testServerRFC9218PriorityIgnoredWhenProxied(t testing.TB) {
 			EndHeaders:    true,
 		})
 	}
-	synctest.Wait()
 	var streamFrameOrder []uint32
 	for f := st.readFrame(); f != nil; f = st.readFrame() {
 		streamFrameOrder = append(streamFrameOrder, f.Header().StreamID)
@@ -5485,7 +5470,6 @@ func testServerRFC9218PriorityAware(t testing.TB) {
 			EndHeaders:    true,
 		})
 	}
-	synctest.Wait()
 	var streamFrameOrder []uint32
 	for f := st.readFrame(); f != nil; f = st.readFrame() {
 		streamFrameOrder = append(streamFrameOrder, f.Header().StreamID)
@@ -5502,7 +5486,6 @@ func testServerRFC9218PriorityAware(t testing.TB) {
 	// now. So, this is a no-op, but makes it so that the server is aware that
 	// the client is aware of RFC 9218 priority.
 	st.writePriorityUpdate(1, "")
-	synctest.Wait()
 
 	// Now that the server knows that the client is aware of RFC 9218 priority,
 	// streams should be processed one-by-one to completion when no explicit
