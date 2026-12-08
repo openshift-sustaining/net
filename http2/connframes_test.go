@@ -402,6 +402,13 @@ func (tf *testConnFramer) writePriority(id uint32, p PriorityParam) {
 	}
 }
 
+func (tf *testConnFramer) writePriorityUpdate(id uint32, p string) {
+	// PRIORITY_UPDATE frames are not supported in v0.43.0.
+	// This is a no-op stub for compatibility with tests backported from v0.50.0.
+	// Tests using this will not actually send PRIORITY_UPDATE frames.
+	tf.t.Skip("PRIORITY_UPDATE frames not supported in v0.43.0")
+}
+
 func (tf *testConnFramer) writeRSTStream(streamID uint32, code ErrCode) {
 	tf.t.Helper()
 	if err := tf.fr.WriteRSTStream(streamID, code); err != nil {

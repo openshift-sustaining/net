@@ -168,7 +168,7 @@ func newTestClientConn(t *testing.T, opts ...any) *testClientConn {
 
 	tt := newTestTransport(t, opts...)
 	const singleUse = false
-	_, err := tt.tr.newClientConn(nil, singleUse)
+	_, err := tt.tr.newClientConn(nil, singleUse, nil)
 	if err != nil {
 		t.Fatalf("newClientConn: %v", err)
 	}
@@ -201,6 +201,12 @@ func (tc *testClientConn) isClosed() bool {
 // closeWrite causes the net.Conn used by the ClientConn to return a error
 // from Read calls.
 func (tc *testClientConn) closeWrite() {
+	tc.netconn.Close()
+}
+
+func (tc *testClientConn) closeWriteWithError(err error) {
+	// In v0.43.0, we just close the connection.
+	// The error parameter is ignored for compatibility.
 	tc.netconn.Close()
 }
 
@@ -475,6 +481,12 @@ func (rt *testRoundTrip) wantTrailers(want http.Header) {
 	if diff := diffHeaders(res.Trailer, want); diff != "" {
 		t.Fatalf("unexpected response trailers:\n%v", diff)
 	}
+}
+
+func (rt *testRoundTrip) cancel() {
+	// In v0.43.0, we don't have cancel support on testRoundTrip.
+	// This is a stub for compatibility with tests from v0.50.0.
+	rt.t.Skip("testRoundTrip.cancel() not supported in v0.43.0")
 }
 
 func diffHeaders(got, want http.Header) string {

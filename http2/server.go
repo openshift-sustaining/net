@@ -432,6 +432,12 @@ func (s *Server) serveConn(c net.Conn, opts *ServeConnOpts, newf func(*serverCon
 
 	http1srv := opts.baseConfig()
 	conf := configFromServer(http1srv, s)
+
+	sawClientPreface := false
+	if opts != nil {
+		sawClientPreface = opts.SawClientPreface
+	}
+
 	sc := &serverConn{
 		srv:                         s,
 		hs:                          http1srv,
@@ -455,7 +461,7 @@ func (s *Server) serveConn(c net.Conn, opts *ServeConnOpts, newf func(*serverCon
 		countErrorFunc:              conf.CountError,
 		serveG:                      newGoroutineLock(),
 		pushEnabled:                 true,
-		sawClientPreface:            opts.SawClientPreface,
+		sawClientPreface:            sawClientPreface,
 	}
 	if newf != nil {
 		newf(sc)
@@ -542,7 +548,7 @@ func (s *Server) serveConn(c net.Conn, opts *ServeConnOpts, newf func(*serverCon
 		}
 	}
 
-	if opts.Settings != nil {
+	if opts != nil && opts.Settings != nil {
 		fr := &SettingsFrame{
 			FrameHeader: FrameHeader{valid: true},
 			p:           opts.Settings,
@@ -558,7 +564,7 @@ func (s *Server) serveConn(c net.Conn, opts *ServeConnOpts, newf func(*serverCon
 		hook(sc)
 	}
 
-	if opts.UpgradeRequest != nil {
+	if opts != nil && opts.UpgradeRequest != nil {
 		sc.upgradeRequest(opts.UpgradeRequest)
 		opts.UpgradeRequest = nil
 	}
