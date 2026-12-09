@@ -8,3 +8,5 @@ require (
 	golang.org/x/term v0.29.0
 	golang.org/x/text v0.22.0
 )
+
+replace golang.org/x/crypto => github.com/openshift-sustaining/crypto v0.24.0-sec.5
